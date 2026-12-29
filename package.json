@@ -1,0 +1,26 @@
+{
+  "name": "chat-stream-app",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "chat-server": "tsx --env-file=.env src/chat-server.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/openai": "latest",
+    "@clerk/backend": "^3.41.0",
+    "@hono/node-server": "latest",
+    "ai": "latest",
+    "dotenv": "^18.0.10",
+    "hono": "latest",
+    "pdf-parse": "^1.1.4",
+    "pg": "^8.23.1",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "@types/pg": "^8.23.1",
+    "tsx": "latest",
+    "typescript": "latest"
+  }
+}
