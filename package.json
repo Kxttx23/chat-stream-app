@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "chat-server": "tsx --env-file=.env src/server.ts",
-    "build": "node build.js"
+    "build": "node -e \"const fs=require('fs');const pk=process.env.CLERK_PUBLISHABLE_KEY;if(!pk){console.error('CLERK_PUBLISHABLE_KEY missing');process.exit(1);}const api=Buffer.from(pk.split('_')[2]||'','base64').toString('utf8').replace(/\\$$/,'');let html=fs.readFileSync('./public/chat.html','utf8');html=html.replaceAll('__CLERK_PUBLISHABLE_KEY__',pk).replaceAll('__CLERK_FRONTEND_API__',api);fs.writeFileSync('./public/chat.html',html);console.log('✅ chat.html updated');\""
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.105",
