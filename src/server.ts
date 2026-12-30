@@ -62,6 +62,8 @@ const allowedOrigins = (
   .map((s) => s.trim())
   .filter(Boolean);
 
+console.log("[auth] allowedOrigins:", allowedOrigins);
+
 app.use(
   "/*",
   cors({
