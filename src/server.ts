@@ -48,6 +48,9 @@ async function ensureDb() {
 
 const app = new Hono();
 
+// ---------- Root redirect to chat.html ----------
+app.get("/", (c) => c.redirect("/chat.html"));
+
 const allowedOrigins = (
   process.env.ALLOWED_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000"
 )
