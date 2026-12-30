@@ -10,6 +10,13 @@ import { readFile } from "node:fs/promises";
 import { verifyToken } from "@clerk/backend";
 import { Pool } from "pg";
 
+// Hono context-ൽ userId എന്ന variable ഉണ്ടെന്ന് TypeScript-നെ അറിയിക്കുക
+declare module "hono" {
+  interface ContextVariableMap {
+    userId: string;
+  }
+}
+
 const require = createRequire(import.meta.url);
 const pdfParseModule = require("pdf-parse");
 
@@ -45,8 +52,10 @@ async function ensureDb() {
 
 const app = new Hono();
 
-// CORS — ALLOWED_ORIGINS env-ൽ comma-separated ലിസ്റ്റ് നൽകാം
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000")
+// CORS
+const allowedOrigins = (
+  process.env.ALLOWED_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000"
+)
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
@@ -62,7 +71,12 @@ app.use(
 
 const clerkPublishableKey = process.env.CLERK_PUBLISHABLE_KEY;
 const clerkFrontendApi = clerkPublishableKey
-  ? Buffer.from(clerkPublishableKey.split("_")[2] ?? "", "base64").toString("utf8").replace(/\$$/, "")
+  ? Buffer.from(
+      clerkPublishableKey.split("_")[2] ?? "",
+      "base64"
+    )
+      .toString("utf8")
+      .replace(/\$$/, "")
   : "";
 
 async function renderChatPage(c: any) {
@@ -175,7 +189,9 @@ async function extractTextContent(file: File): Promise<string> {
   try {
     if (type === "text/plain" || name.endsWith(".txt")) {
       const text = await file.text();
-      return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) + "\n... (truncated)" : text;
+      return text.length > MAX_CHARS
+        ? text.slice(0, MAX_CHARS) + "\n... (truncated)"
+        : text;
     }
 
     if (type === "application/pdf" || name.endsWith(".pdf")) {
@@ -185,7 +201,10 @@ async function extractTextContent(file: File): Promise<string> {
       if (typeof pdfParseModule === "function") {
         const data = await pdfParseModule(buffer);
         text = data.text || "";
-      } else if (pdfParseModule && typeof pdfParseModule.PDFParse === "function") {
+      } else if (
+        pdfParseModule &&
+        typeof pdfParseModule.PDFParse === "function"
+      ) {
         const parser = new pdfParseModule.PDFParse({ data: buffer });
         try {
           const result = await parser.getText();
@@ -193,16 +212,23 @@ async function extractTextContent(file: File): Promise<string> {
         } finally {
           if (typeof parser.destroy === "function") await parser.destroy();
         }
-      } else if (pdfParseModule && typeof pdfParseModule.default === "function") {
+      } else if (
+        pdfParseModule &&
+        typeof pdfParseModule.default === "function"
+      ) {
         const data = await pdfParseModule.default(buffer);
         text = data.text || "";
       }
 
       if (!text) return "(PDF-ൽ നിന്ന് ടെക്സ്റ്റ് കണ്ടെത്തിയില്ല)";
-      return text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) + "\n... (truncated)" : text;
+      return text.length > MAX_CHARS
+        ? text.slice(0, MAX_CHARS) + "\n... (truncated)"
+        : text;
     }
 
-    return `(Binary file: ${file.name}, ${file.type}, ${Math.round(file.size / 1024)} KB — content not extractable)`;
+    return `(Binary file: ${file.name}, ${file.type}, ${Math.round(
+      file.size / 1024
+    )} KB — content not extractable)`;
   } catch (err: any) {
     console.error(`Error parsing ${file.name}:`, err);
     return `(Error extracting content from ${file.name}: ${err.message})`;
@@ -210,7 +236,10 @@ async function extractTextContent(file: File): Promise<string> {
 }
 
 // ---------- Gemini Vision ----------
-async function describeImageWithGemini(imageParts: any[], userQuestion: string): Promise<string> {
+async function describeImageWithGemini(
+  imageParts: any[],
+  userQuestion: string
+): Promise<string> {
   try {
     const result = await generateText({
       model: google("gemini-3.8-flash"),
@@ -218,7 +247,10 @@ async function describeImageWithGemini(imageParts: any[], userQuestion: string):
         {
           role: "user",
           content: [
-            { type: "text", text: userQuestion || "Describe this image in detail." },
+            {
+              type: "text",
+              text: userQuestion || "Describe this image in detail.",
+            },
             ...imageParts,
           ],
         },
@@ -240,7 +272,7 @@ app.post("/chat", async (c) => {
   const imageParts: any[] = [];
   let attachmentSection = "";
 
-  const userId = c.get("userId") as string;
+  const userId = c.get("userId");
   const sessionId = c.req.header("X-Session-Id") || `session_${Date.now()}`;
   console.log(`[chat] request from user: ${userId}, session: ${sessionId}`);
 
@@ -257,7 +289,10 @@ app.post("/chat", async (c) => {
       const type = file.type.toLowerCase();
       const name = file.name.toLowerCase();
 
-      if (type.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(name)) {
+      if (
+        type.startsWith("image/") ||
+        /\.(jpg|jpeg|png|webp|gif)$/i.test(name)
+      ) {
         const buffer = Buffer.from(await file.arrayBuffer());
         const base64 = buffer.toString("base64");
         const mime = type || "image/jpeg";
@@ -268,7 +303,11 @@ app.post("/chat", async (c) => {
         });
       } else {
         const content = await extractTextContent(file);
-        attachmentSection += `\n\n--- File: ${file.name} (${file.type || "unknown"}, ${Math.round(file.size / 1024)} KB) ---\n${content}\n--- End of ${file.name} ---`;
+        attachmentSection += `\n\n--- File: ${file.name} (${
+          file.type || "unknown"
+        }, ${Math.round(file.size / 1024)} KB) ---\n${content}\n--- End of ${
+          file.name
+        } ---`;
       }
     }
   } else {
@@ -282,17 +321,26 @@ app.post("/chat", async (c) => {
     return c.json({ error: "DEEPSEEK_API_KEY is missing in .env" }, 500);
   }
   if (imageParts.length > 0 && !process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    return c.json({ error: "GOOGLE_GENERATIVE_AI_API_KEY is missing in .env" }, 500);
+    return c.json(
+      { error: "GOOGLE_GENERATIVE_AI_API_KEY is missing in .env" },
+      500
+    );
   }
 
   // STEP 1: Image -> Gemini
   if (imageParts.length > 0 && messages.length > 0) {
     const last = messages[messages.length - 1];
-    const userQuestion = typeof last.content === "string" ? last.content : "";
+    const userQuestion =
+      typeof last.content === "string" ? last.content : "";
 
     console.log(`[chat] Image detected — asking Gemini to describe...`);
-    const imageDescription = await describeImageWithGemini(imageParts, userQuestion);
-    console.log(`[chat] Gemini description: ${imageDescription.slice(0, 100)}...`);
+    const imageDescription = await describeImageWithGemini(
+      imageParts,
+      userQuestion
+    );
+    console.log(
+      `[chat] Gemini description: ${imageDescription.slice(0, 100)}...`
+    );
 
     attachmentSection += `\n\n--- Image Analysis (from Gemini Vision) ---\n${imageDescription}\n--- End of Image Analysis ---`;
     last.content = `${userQuestion}\n\nAttached image analysis:\n${attachmentSection}\n\n(Use this image description to answer the user's question.)`;
@@ -323,7 +371,9 @@ app.post("/chat", async (c) => {
           await s.write(chunk);
         }
         if (!hasContent) {
-          await s.write("⚠️ മോഡലിൽ നിന്ന് ശൂന്യമായ പ്രതികരണം ലഭിച്ചു. വീണ്ടും ശ്രമിക്കുക.");
+          await s.write(
+            "⚠️ മോഡലിൽ നിന്ന് ശൂന്യമായ പ്രതികരണം ലഭിച്ചു. വീണ്ടും ശ്രമിക്കുക."
+          );
         }
         console.log(`[chat] finished in ${Date.now() - startTime}ms`);
 
@@ -339,11 +389,16 @@ app.post("/chat", async (c) => {
             [sessionId, userId, title, JSON.stringify(messages)]
           );
         } catch (dbErr: any) {
-          console.error("[db] Failed to save session:", dbErr?.message || dbErr);
+          console.error(
+            "[db] Failed to save session:",
+            dbErr?.message || dbErr
+          );
         }
       } catch (streamErr: any) {
         console.error("[chat] stream error:", streamErr);
-        await s.write(`\n⚠️ Stream error: ${streamErr.message || streamErr}`);
+        await s.write(
+          `\n⚠️ Stream error: ${streamErr.message || streamErr}`
+        );
       }
     });
   } catch (err: any) {

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "chat-server": "tsx --env-file=.env src/chat-server.ts",
+    "chat-server": "tsx --env-file=.env src/server.ts",
     "build": "echo 'Build completed'"
   },
   "dependencies": {
@@ -23,6 +23,6 @@
     "@types/node": "latest",
     "@types/pg": "^8.23.1",
     "tsx": "latest",
-    "typescript": "latest"
+    "typescript": "5.8.3"
   }
 }
