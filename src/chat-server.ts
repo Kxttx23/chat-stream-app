@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { streamText, generateText } from "ai";
 import { deepseek } from "@ai-sdk/deepseek";
@@ -26,7 +25,9 @@ const pool = new Pool({
   idleTimeoutMillis: 30_000,
 });
 
-async function initDb() {
+let dbInitialized = false;
+async function ensureDb() {
+  if (dbInitialized) return;
   await pool.query(`
     CREATE TABLE IF NOT EXISTS chat_sessions (
       id TEXT PRIMARY KEY,
@@ -38,16 +39,22 @@ async function initDb() {
     );
     CREATE INDEX IF NOT EXISTS idx_chat_sessions_user_id ON chat_sessions(user_id);
   `);
+  dbInitialized = true;
   console.log("✅ Database initialized (chat_sessions table ready)");
 }
 
 const app = new Hono();
 
-// CORS
+// CORS — ALLOWED_ORIGINS env-ൽ comma-separated ലിസ്റ്റ് നൽകാം
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 app.use(
   "/*",
   cors({
-    origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
+    origin: allowedOrigins,
     allowHeaders: ["Content-Type", "Authorization", "X-Session-Id"],
     allowMethods: ["POST", "GET", "OPTIONS"],
   })
@@ -94,7 +101,7 @@ app.use("/chat", async (c, next) => {
   try {
     const data = await verifyToken(token, {
       secretKey,
-      authorizedParties: ["http://localhost:3000", "http://127.0.0.1:3000"],
+      authorizedParties: allowedOrigins,
     });
     c.set("userId", data.sub);
     await next();
@@ -116,13 +123,14 @@ app.get("/sessions", async (c) => {
   try {
     const data = await verifyToken(token, {
       secretKey,
-      authorizedParties: ["http://localhost:3000", "http://127.0.0.1:3000"],
+      authorizedParties: allowedOrigins,
     });
     userId = data.sub;
   } catch {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
+  await ensureDb();
   const result = await pool.query(
     `SELECT id, title, updated_at FROM chat_sessions WHERE user_id = $1 ORDER BY updated_at DESC`,
     [userId]
@@ -141,13 +149,14 @@ app.get("/sessions/:id", async (c) => {
   try {
     const data = await verifyToken(token, {
       secretKey,
-      authorizedParties: ["http://localhost:3000", "http://127.0.0.1:3000"],
+      authorizedParties: allowedOrigins,
     });
     userId = data.sub;
   } catch {
     return c.json({ error: "Unauthorized" }, 401);
   }
 
+  await ensureDb();
   const sessionId = c.req.param("id");
   const result = await pool.query(
     `SELECT messages FROM chat_sessions WHERE id = $1 AND user_id = $2`,
@@ -224,6 +233,8 @@ async function describeImageWithGemini(imageParts: any[], userQuestion: string):
 
 // ---------- Chat Endpoint ----------
 app.post("/chat", async (c) => {
+  await ensureDb();
+
   const startTime = Date.now();
   let messages: any[] = [];
   const imageParts: any[] = [];
@@ -341,14 +352,5 @@ app.post("/chat", async (c) => {
   }
 });
 
-// ---------- Start Server ----------
-initDb()
-  .then(() => {
-    const port = Number(process.env.PORT || 3000);
-    serve({ fetch: app.fetch, port });
-    console.log(`✅ Chat server on http://localhost:${port}`);
-  })
-  .catch((err) => {
-    console.error("❌ Failed to initialize database:", err);
-    process.exit(1);
-  });
+// ---------- Export for Vercel ----------
+export default app;
