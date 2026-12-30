@@ -1,7 +1,7 @@
 {
   "functions": {
     "src/server.ts": {
-      "includeFiles": "src/web/**"
+      "includeFiles": "src/web/chat.html"
     }
   }
 }
