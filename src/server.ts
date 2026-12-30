@@ -1,16 +1,13 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { serveStatic } from "@hono/node-server/serve-static";
 import { streamText, generateText } from "ai";
 import { deepseek } from "@ai-sdk/deepseek";
 import { google } from "@ai-sdk/google";
 import { stream } from "hono/streaming";
 import { createRequire } from "module";
-import { readFile } from "node:fs/promises";
 import { verifyToken } from "@clerk/backend";
 import { Pool } from "pg";
 
-// Hono context-ൽ userId എന്ന variable ഉണ്ടെന്ന് TypeScript-നെ അറിയിക്കുക
 declare module "hono" {
   interface ContextVariableMap {
     userId: string;
@@ -20,7 +17,6 @@ declare module "hono" {
 const require = createRequire(import.meta.url);
 const pdfParseModule = require("pdf-parse");
 
-// ---------- Neon Postgres Connection ----------
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is missing in .env");
 }
@@ -52,7 +48,6 @@ async function ensureDb() {
 
 const app = new Hono();
 
-// CORS
 const allowedOrigins = (
   process.env.ALLOWED_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000"
 )
@@ -68,34 +63,6 @@ app.use(
     allowMethods: ["POST", "GET", "OPTIONS"],
   })
 );
-
-const clerkPublishableKey = process.env.CLERK_PUBLISHABLE_KEY;
-const clerkFrontendApi = clerkPublishableKey
-  ? Buffer.from(
-      clerkPublishableKey.split("_")[2] ?? "",
-      "base64"
-    )
-      .toString("utf8")
-      .replace(/\$$/, "")
-  : "";
-
-async function renderChatPage(c: any) {
-  if (!clerkPublishableKey || !clerkFrontendApi) {
-    return c.text("A valid CLERK_PUBLISHABLE_KEY is required in .env", 500);
-  }
-
-  const html = await readFile("./src/web/chat.html", "utf8");
-  return c.html(
-    html
-      .replaceAll("__CLERK_PUBLISHABLE_KEY__", clerkPublishableKey)
-      .replaceAll("__CLERK_FRONTEND_API__", clerkFrontendApi)
-  );
-}
-
-// Static Frontend
-app.get("/", renderChatPage);
-app.get("/web/chat.html", renderChatPage);
-app.use("/web/*", serveStatic({ root: "./src" }));
 
 // ---------- Clerk Auth Middleware ----------
 app.use("/chat", async (c, next) => {
@@ -327,7 +294,6 @@ app.post("/chat", async (c) => {
     );
   }
 
-  // STEP 1: Image -> Gemini
   if (imageParts.length > 0 && messages.length > 0) {
     const last = messages[messages.length - 1];
     const userQuestion =
@@ -349,7 +315,6 @@ app.post("/chat", async (c) => {
     last.content = `${last.content}\n\nAttached files:\n${attachmentSection}\n\n(Use the attached file contents above to answer the user's question.)`;
   }
 
-  // STEP 2: DeepSeek reply
   console.log(`[chat] using model: DeepSeek (agent brain)`);
 
   try {
@@ -377,7 +342,6 @@ app.post("/chat", async (c) => {
         }
         console.log(`[chat] finished in ${Date.now() - startTime}ms`);
 
-        // Save to DB after stream completes
         try {
           const title = messages[0]?.content?.slice(0, 50) || "New Chat";
           await pool.query(
@@ -407,5 +371,4 @@ app.post("/chat", async (c) => {
   }
 });
 
-// ---------- Export for Vercel ----------
 export default app;
