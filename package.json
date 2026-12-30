@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "chat-server": "tsx --env-file=.env src/chat-server.ts"
+    "chat-server": "tsx --env-file=.env src/chat-server.ts",
+    "build": "echo 'Build completed'"
   },
   "dependencies": {
+    "@ai-sdk/deepseek": "^3.0.105",
     "@ai-sdk/google": "^4.0.149",
     "@ai-sdk/openai": "latest",
     "@clerk/backend": "^3.41.0",
