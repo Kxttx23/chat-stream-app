@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "chat-server": "tsx --env-file=.env src/server.ts",
-    "build": "echo 'Build completed'"
+    "build": "node build.js"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.105",
