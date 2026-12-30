@@ -8,6 +8,7 @@ import { createRequire } from "module";
 import { verifyToken } from "@clerk/backend";
 import { Pool } from "pg";
 
+// Hono context-ൽ userId എന്ന variable ഉണ്ടെന്ന് TypeScript-നെ അറിയിക്കുക
 declare module "hono" {
   interface ContextVariableMap {
     userId: string;
@@ -17,6 +18,7 @@ declare module "hono" {
 const require = createRequire(import.meta.url);
 const pdfParseModule = require("pdf-parse");
 
+// ---------- Neon Postgres Connection ----------
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is missing in .env");
 }
@@ -51,8 +53,10 @@ const app = new Hono();
 // ---------- Root redirect to chat.html ----------
 app.get("/", (c) => c.redirect("/chat.html"));
 
+// ---------- CORS ----------
 const allowedOrigins = (
-  process.env.ALLOWED_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000"
+  process.env.ALLOWED_ORIGINS ||
+  "http://localhost:3000,http://127.0.0.1:3000,https://chat-stream-app.vercel.app"
 )
   .split(",")
   .map((s) => s.trim())
@@ -67,8 +71,8 @@ app.use(
   })
 );
 
-// ---------- Clerk Auth Middleware ----------
-app.use("/chat", async (c, next) => {
+// ---------- Clerk Auth Middleware (common) ----------
+async function requireAuth(c: any, next: any) {
   const authHeader = c.req.header("Authorization");
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return c.json({ error: "Unauthorized: Missing token" }, 401);
@@ -93,27 +97,16 @@ app.use("/chat", async (c, next) => {
     console.error("[auth] Token verification error:", err?.message || err);
     return c.json({ error: "Unauthorized" }, 401);
   }
-});
+}
+
+// Apply auth middleware to /chat and /sessions*
+app.use("/chat", requireAuth);
+app.use("/sessions", requireAuth);
+app.use("/sessions/*", requireAuth);
 
 // ---------- Sessions Endpoints ----------
 app.get("/sessions", async (c) => {
-  const authHeader = c.req.header("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-  const token = authHeader.replace("Bearer ", "");
-  const secretKey = process.env.CLERK_SECRET_KEY!;
-  let userId: string;
-  try {
-    const data = await verifyToken(token, {
-      secretKey,
-      authorizedParties: allowedOrigins,
-    });
-    userId = data.sub;
-  } catch {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-
+  const userId = c.get("userId");
   await ensureDb();
   const result = await pool.query(
     `SELECT id, title, updated_at FROM chat_sessions WHERE user_id = $1 ORDER BY updated_at DESC`,
@@ -123,23 +116,7 @@ app.get("/sessions", async (c) => {
 });
 
 app.get("/sessions/:id", async (c) => {
-  const authHeader = c.req.header("Authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-  const token = authHeader.replace("Bearer ", "");
-  const secretKey = process.env.CLERK_SECRET_KEY!;
-  let userId: string;
-  try {
-    const data = await verifyToken(token, {
-      secretKey,
-      authorizedParties: allowedOrigins,
-    });
-    userId = data.sub;
-  } catch {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-
+  const userId = c.get("userId");
   await ensureDb();
   const sessionId = c.req.param("id");
   const result = await pool.query(
